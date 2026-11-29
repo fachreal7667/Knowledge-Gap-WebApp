@@ -1,0 +1,1 @@
+function logRecoveryEvent(payload){requireAuth_(payload);if(!payload||!payload.sessionId)throw new Error('sessionId wajib diisi.');appendObject_('RecoveryLog',{session_id:payload.sessionId,event_type:payload.eventType||'recovery',payload_json:JSON.stringify(payload.data||{}),created_at:new Date().toISOString()});return {ok:true};}

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Knowledge Gap — Root Cause Learning Diagnosis</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+  // Penjaga boot: tampilkan error JavaScript / script gagal dimuat langsung di layar login.
+  (function () {
+    function show(msg) {
+      var el = document.getElementById('kg-auth-message');
+      if (el) { el.textContent = msg; el.className = 'text-xs text-red-600 font-medium'; }
+    }
+    window.addEventListener('error', function (e) { show('Error aplikasi: ' + (e.message || 'tidak diketahui') + (e.lineno ? ' (baris ' + e.lineno + ')' : '')); });
+    window.addEventListener('unhandledrejection', function (e) { var r = e.reason; show('Error: ' + ((r && r.message) || r)); });
+    setTimeout(function () { if (!window.__kgScriptReady) show('Script aplikasi belum siap. Buka Console (pilih konteks userHtmlFrame) untuk melihat error, lalu muat ulang.'); }, 6000);
+  })();
+</script>
+  <?!= include("Styles"); ?>
+</head>
+<body class="min-h-screen flex flex-col">
+
+
+  <section id="kg-auth-screen" class="fixed inset-0 z-[200] bg-slate-950/95 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl p-6 sm:p-8">
+      <div class="flex items-center gap-3 mb-6">
+        <div class="w-11 h-11 rounded-2xl bg-indigo-600 text-white flex items-center justify-center"><i data-lucide="git-branch"></i></div>
+        <div><h1 class="text-xl font-bold text-slate-900">Knowledge Gap</h1><p class="text-sm text-slate-500">Root Cause Learning Diagnosis</p></div>
+      </div>
+      <div class="flex gap-2 p-1 bg-slate-100 rounded-xl mb-5">
+        <button id="kg-auth-tab-login" class="flex-1 py-2 rounded-lg bg-white shadow text-sm font-semibold">Masuk</button>
+        <button id="kg-auth-tab-register" class="flex-1 py-2 rounded-lg text-sm font-semibold text-slate-500">Daftar mahasiswa</button>
+      </div>
+      <form id="kg-auth-form" class="space-y-3" novalidate onsubmit="return false;">
+        <div id="kg-auth-name-wrap" class="hidden"><label class="block text-xs font-semibold text-slate-600 mb-1">Nama lengkap</label><input id="kg-auth-name" autocomplete="name" class="w-full rounded-xl border border-slate-300 px-3 py-3 text-sm" placeholder="Nama mahasiswa"></div>
+        <div><label class="block text-xs font-semibold text-slate-600 mb-1">Email</label><input id="kg-auth-email" type="email" autocomplete="username" class="w-full rounded-xl border border-slate-300 px-3 py-3 text-sm" placeholder="nama@email.com"></div>
+        <div><label class="block text-xs font-semibold text-slate-600 mb-1">Password</label><input id="kg-auth-password" type="password" autocomplete="current-password" class="w-full rounded-xl border border-slate-300 px-3 py-3 text-sm" placeholder="Minimal 10 karakter"></div>
+        <p id="kg-auth-message" class="text-xs text-slate-500" role="status">Memuat aplikasi...</p>
+        <button id="kg-auth-submit" type="submit" class="w-full rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3">Masuk</button>
+      </form>
+      <p class="text-[11px] text-slate-400 mt-5 text-center">Akun mahasiswa dan admin terpisah. Jangan gunakan password yang sama dengan akun penting lainnya.</p>
+    </div>
+  </section>
+  <div id="kg-user-bar" class="hidden bg-indigo-50 border-b border-indigo-100">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-3 text-xs">
+      <span id="kg-user-label" class="font-medium text-indigo-900"></span>
+      <div class="flex items-center gap-2"><button id="kg-admin-users" class="hidden underline text-indigo-700">Daftar pengguna</button><button id="kg-logout" class="font-semibold text-indigo-700">Keluar</button></div>
+    </div>
+  </div>
+  <div id="kg-admin-panel" class="hidden max-w-6xl mx-auto w-full px-4 py-3"></div>
+
+  <!-- Judge / Demo Utility Bar (Slim, dark, collapsible) -->
+  <div id="judge-bar" class="bg-slate-900 text-slate-200 border-b border-slate-800">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span class="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-200 font-semibold border border-indigo-400/30">Mode Presentasi Juri</span>
+        <span class="hidden md:inline text-slate-400">Terpisah dari UI mahasiswa • Tim Dtrii • STACK 2026</span>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="relative">
+          <button id="btn-sim-menu" type="button" aria-expanded="false" aria-haspopup="menu" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium transition">
+            <i data-lucide="flask-conical" class="w-3.5 h-3.5 text-indigo-300" aria-hidden="true"></i>
+            <span>Simulasi Kasus</span>
+            <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400" aria-hidden="true"></i>
+          </button>
+          <div id="sim-dropdown" role="menu" class="hidden absolute right-0 mt-2 w-80 bg-white text-slate-900 rounded-2xl shadow-xl border border-slate-200 p-2 z-50">
+            <div class="px-3 py-1.5 text-xs font-semibold text-slate-500 border-b border-slate-100 mb-1">
+              Uji Skenario Mesin Diagnosis (P0)
+            </div>
+            <button type="button" role="menuitem" data-scenario="root_cause_c2" class="sim-option w-full text-left px-3 py-2.5 rounded-xl hover:bg-indigo-50 transition">
+              <div class="text-xs font-semibold text-slate-900">1. Akar Masalah di Prasyarat (C2 Limit)</div>
+              <div class="text-xs text-slate-600 mt-0.5">Lemah C2–C4 karena miskonsepsi 0/0 = 0 → konfirmasi → Diagnosed</div>
+            </button>
+            <button type="button" role="menuitem" data-scenario="guessing_rote" class="sim-option w-full text-left px-3 py-2.5 rounded-xl hover:bg-amber-50 transition">
+              <div class="text-xs font-semibold text-slate-900">2. Tidak Konsisten A–B / Hafalan (Rote)</div>
+              <div class="text-xs text-slate-600 mt-0.5">Jawaban benar tapi alasan keliru → picu verifikasi</div>
+            </button>
+            <button type="button" role="menuitem" data-scenario="insufficient" class="sim-option w-full text-left px-3 py-2.5 rounded-xl hover:bg-rose-50 transition">
+              <div class="text-xs font-semibold text-slate-900">3. Bukti Tidak Cukup (Insufficient)</div>
+              <div class="text-xs text-slate-600 mt-0.5">Jawaban utama & konfirmasi bertentangan → tidak memaksa vonis</div>
+            </button>
+            <button type="button" role="menuitem" data-scenario="app_difficulty" class="sim-option w-full text-left px-3 py-2.5 rounded-xl hover:bg-emerald-50 transition">
+              <div class="text-xs font-semibold text-slate-900">4. Prasyarat Aman, Lemah Penerapan (C4)</div>
+              <div class="text-xs text-slate-600 mt-0.5">C1–C3 dikuasai, fokus pemulihan langsung di C4</div>
+            </button>
+          </div>
+        </div>
+
+        <button id="btn-toggle-inspector" type="button" aria-pressed="false" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 font-medium transition">
+          <i data-lucide="code-2" class="w-3.5 h-3.5 text-emerald-300" aria-hidden="true"></i>
+          <span>Inspector</span>
+          <span id="inspector-dot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+        </button>
+
+        <button id="btn-hide-judge-bar" type="button" class="px-2 py-1 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition" title="Sembunyikan bar juri">
+          Sembunyikan
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimalist Student Header -->
+  <header class="sm:sticky sm:top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200/80">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <button id="btn-home" type="button" class="flex items-center gap-2.5 text-left group">
+        <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm group-hover:bg-indigo-700 transition">
+          <i data-lucide="git-branch" class="w-4 h-4" aria-hidden="true"></i>
+        </div>
+        <div class="leading-tight">
+          <div class="font-bold text-slate-900 text-sm sm:text-base tracking-tight">Knowledge Gap</div>
+          <div class="text-xs text-slate-500 hidden sm:block">Pemetaan Kesiapan Konsep Belajar</div>
+        </div>
+      </button>
+
+      <div class="flex items-center gap-2">
+        <span id="save-indicator" class="hidden sm:inline-flex items-center gap-1.5 text-xs text-slate-600 bg-slate-100 px-2.5 py-1 rounded-full">
+          <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-600" aria-hidden="true"></i>
+          <span>Tersimpan otomatis</span>
+        </span>
+        <button id="btn-show-judge-bar" type="button" class="hidden text-xs px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium">
+          Mode Juri
+        </button>
+        <button id="btn-reset-session" type="button" class="text-xs px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 font-medium transition">
+          Mulai Ulang
+        </button>
+      </div>
+    </div>
+
+    <!-- 6-Step Horizontal Stepper -->
+    <nav aria-label="Tahapan Diagnosis" class="border-t border-slate-100 bg-slate-50/80">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 overflow-x-auto">
+        <ol id="stepper-list" class="flex items-center gap-2 sm:gap-3 text-xs whitespace-nowrap"></ol>
+      </div>
+    </nav>
+  </header>
+
+  <!-- Accessible Live Toast Region -->
+  <div id="toast-area" aria-live="polite" aria-atomic="true" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-7">
+    <div id="layout-grid" class="grid grid-cols-1 gap-6 items-start">
+      <div id="app-root" class="step-fade"></div>
+
+      <!-- Technical Inspector Sidebar -->
+      <aside id="inspector-panel" aria-label="Inspector Sistem Diagnosis" class="hidden bg-slate-900 text-slate-100 rounded-2xl border border-slate-800 shadow-lg overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="terminal" class="w-4 h-4 text-indigo-300" aria-hidden="true"></i>
+            <span class="text-xs font-semibold tracking-wide uppercase text-slate-100">Inspector P0 (Teknis & JSON)</span>
+          </div>
+          <button id="btn-copy-json" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 transition">
+            Salin JSON
+          </button>
+        </div>
+        <div class="p-4 space-y-3 max-h-[650px] overflow-y-auto">
+          <div id="inspector-rules" class="text-xs text-slate-200 bg-slate-800/80 rounded-xl p-3 space-y-1.5"></div>
+          <div>
+            <div class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Diagnosis & Recovery Contract</div>
+            <pre id="inspector-json" class="json-pre bg-slate-950 text-emerald-300 p-3 rounded-xl overflow-x-auto border border-slate-800"></pre>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+
+  <button id="kg-chat-toggle" type="button" class="fixed bottom-5 right-5 z-40 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white shadow-xl px-4 py-3 text-sm font-semibold">
+    <i data-lucide="message-circle" class="inline w-4 h-4 mr-1"></i> Tutor Diagnosis
+  </button>
+  <section id="kg-chat-panel" class="hidden fixed bottom-20 right-4 z-50 w-[min(92vw,390px)] h-[min(72vh,620px)] bg-white border border-slate-200 rounded-2xl shadow-2xl flex-col overflow-hidden">
+    <header class="bg-slate-900 text-white px-4 py-3 flex items-center justify-between"><div><div class="font-bold text-sm">Tutor Knowledge Gap</div><div class="text-xs text-slate-300">Diskusi berdasarkan hasil diagnosis</div></div><button id="kg-chat-close" class="text-slate-300 hover:text-white" aria-label="Tutup">✕</button></header>
+    <div id="kg-chat-messages" class="flex-1 overflow-y-auto p-3 space-y-3 text-sm"><div class="bg-indigo-50 rounded-xl p-3 text-slate-700">Halo! Saya bisa membantu menjelaskan hasil diagnosis, mengulas konsep prasyarat, dan membuat latihan lanjutan. Selesaikan diagnosis agar diskusi lebih kontekstual.</div></div>
+    <div class="border-t p-3"><div class="flex gap-2"><textarea id="kg-chat-input" rows="2" class="flex-1 border border-slate-300 rounded-xl p-2 text-sm" placeholder="Tanyakan konsep yang belum dipahami..."></textarea><button id="kg-chat-send" class="bg-indigo-600 text-white rounded-xl px-3 text-sm font-semibold">Kirim</button></div><div id="kg-chat-status" class="text-xs text-slate-500 mt-1">Jawaban AI bersifat pendamping belajar, bukan pengganti bukti diagnosis.</div></div>
+  </section>
+
+  <footer class="border-t border-slate-200/80 bg-white mt-auto">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+      <div><strong class="text-slate-700">Knowledge Gap</strong> — Root Cause Learning Diagnosis</div>
+      <div>Tim Dtrii • STACK 2026</div>
+    </div>
+  </footer>
+
+  <?!= include("Scripts"); ?>
+</body>
+</html>
