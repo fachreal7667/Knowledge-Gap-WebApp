@@ -879,8 +879,9 @@ function kgInitBackend() {
         };
       }
 
+      const activeCourse = COURSES.find((c) => c.id === state.selectedCourseId) || COURSES[0];
       const mastery = computeConceptScores();
-      const activeOrder = activeQs.map((q) => q.conceptId);
+      const activeOrder = Array.from(new Set(activeQs.map((q) => q.conceptId)));
       const weak = activeOrder.filter((cid) => mastery[cid] && mastery[cid].status !== 'provisional_mastery');
       const ruleLog = [`Rantai aktif (${state.targetTopicId}): ${activeOrder.join(' → ')}.`];
 
@@ -986,7 +987,7 @@ function kgInitBackend() {
             evidenceItems.push({
               source_id: fu.def.id,
               concept_id: fu.def.conceptId,
-              concept_name: (COURSES[0].concepts.find((c) => c.id === fu.def.conceptId) || {}).name || fu.def.conceptId,
+              concept_name: (activeCourse.concepts.find((c) => c.id === fu.def.conceptId) || {}).name || fu.def.conceptId,
               role: 'verification',
               result_label: 'Terkonfirmasi',
               error_tags: primary.errorTags,
@@ -999,7 +1000,7 @@ function kgInitBackend() {
             evidenceItems.push({
               source_id: fu.def.id,
               concept_id: fu.def.conceptId,
-              concept_name: (COURSES[0].concepts.find((c) => c.id === fu.def.conceptId) || {}).name || fu.def.conceptId,
+              concept_name: (activeCourse.concepts.find((c) => c.id === fu.def.conceptId) || {}).name || fu.def.conceptId,
               role: 'verification',
               result_label: 'Bertentangan',
               error_tags: [],
@@ -1011,7 +1012,7 @@ function kgInitBackend() {
       }
 
       const answeredFollowups = state.followups.filter((f) => f.selectedOptId).length;
-      const shouldTriggerFollowup = includeFollowups && !contradiction && answeredFollowups === 0 && (
+      const shouldTriggerFollowup = state.selectedCourseId === 'calculus' && includeFollowups && !contradiction && answeredFollowups === 0 && (
         evidence.length < 2 || primary.abInconsistent || primary.flag === 'possible_guessing_or_rote' || primary.errorTags.includes('indeterminate_form_misinterpretation')
       );
 
@@ -1035,11 +1036,11 @@ function kgInitBackend() {
       }
 
       const category = classifyGapCategory(primary, prereqMastered, followupConfirmed);
-      const conceptMeta = COURSES[0].concepts.find((c) => c.id === primaryId);
+      const conceptMeta = activeCourse.concepts.find((c) => c.id === primaryId) || { id: primaryId, name: primaryId };
 
       // 5-Category Node Status Map (Primary Suspected Gap, Downstream Difficulty, Mastered, Unverified, Insufficient Evidence)
       const nodeStatuses = {};
-      COURSES[0].concepts.forEach((c) => {
+      activeCourse.concepts.forEach((c) => {
         if (!activeOrder.includes(c.id)) {
           nodeStatuses[c.id] = 'unverified';
         } else if (c.id === primaryId) {
@@ -1371,7 +1372,7 @@ function kgInitBackend() {
           diagnosis_category: (diag.node_statuses && diag.node_statuses[c.id]) || 'unverified',
           evidence_refs: (diag.evidence_items || []).filter((e) => e.concept_id === c.id).map((e) => e.source_id)
         })),
-        graph_edges: COURSES[0].concepts.flatMap((c) => c.prereq.map((p) => ({ from: p, to: c.id }))),
+        graph_edges: (COURSES.find(c => c.id === state.selectedCourseId) || COURSES[0]).concepts.flatMap((c) => c.prereq.map((p) => ({ from: p, to: c.id }))),
         root_cause: diag.root_cause,
         evidence_references: diag.evidence_items || [],
         interpretation: diag.interpretation || null,
@@ -1668,7 +1669,8 @@ function kgInitBackend() {
     }
 
     function renderSelectedNodeDetail(diag) {
-      const nodeId = state.selectedGraphNode || (diag.root_cause ? diag.root_cause.concept_id : 'C1');
+      const activeCourseForDefault = COURSES.find((c) => c.id === state.selectedCourseId) || COURSES[0];
+      const nodeId = state.selectedGraphNode || (diag.root_cause ? diag.root_cause.concept_id : activeCourseForDefault.concepts[0].id);
       const m = diag.concept_mastery[nodeId];
       const activeCourse = COURSES.find((c) => c.id === state.selectedCourseId) || COURSES[0];
       const meta = activeCourse.concepts.find((c) => c.id === nodeId);
@@ -1702,82 +1704,6 @@ function kgInitBackend() {
               ${nodeEvs.map((e) => `<div>• <strong>${e.source_id}</strong> (${e.result_label}): ${e.error_pattern}</div>`).join('')}
             </div>
           ` : ''}
-        </div>
-      `;
-    }
-
-    // -------------------------------------------------------------------------
-    // STEP 4: RESULT & PREREQUISITE GRAPH
-    // -------------------------------------------------------------------------
-    function renderGraphSVG(diag) {
-      const activeIds = getActiveQuestions().map((q) => q.conceptId);
-      const course = COURSES[0];
-      const spacing = 175;
-      const startX = 95;
-      const totalW = Math.max(360, startX * 2 + (activeIds.length - 1) * spacing);
-      const nodes = activeIds.map((id, i) => ({ id, x: startX + i * spacing, y: 84 }));
-
-      const getNodeStyle = (id) => {
-        const m = diag.concept_mastery[id];
-        const isRoot = diag.assessment_status === 'diagnosed' && diag.root_cause && diag.root_cause.concept_id === id;
-        const isDownstream = diag.downstreamAffected && diag.downstreamAffected.includes(id);
-        const recovered = state.reassessmentAns.passed && diag.root_cause && diag.root_cause.concept_id === id;
-        if (recovered) return { fill: '#ecfdf5', stroke: '#059669', text: '#065f46', symbol: '✓', label: 'Sudah Pulih' };
-        if (isRoot) return { fill: '#fffbeb', stroke: '#d97706', text: '#92400e', symbol: '★', label: 'Titik Awal' };
-        if (isDownstream) return { fill: '#f8fafc', stroke: '#6366f1', text: '#3730a3', symbol: '↗', label: 'Terdampak' };
-        if (!m) return { fill: '#f8fafc', stroke: '#94a3b8', text: '#475569', symbol: '○', label: 'Belum Diuji' };
-        if (m.status === 'provisional_mastery') return { fill: '#ecfdf5', stroke: '#059669', text: '#065f46', symbol: '✓', label: 'Dikuasai' };
-        return { fill: '#fffbeb', stroke: '#d97706', text: '#92400e', symbol: '?', label: 'Perlu Cek' };
-      };
-
-      return `
-        <div class="w-full overflow-x-auto pb-2">
-          <svg viewBox="0 0 ${totalW} 170" class="w-full min-w-[320px] max-w-3xl mx-auto h-auto select-none" role="img" aria-label="Peta prasyarat konsep belajar">
-            <defs>
-              <marker id="arrow-normal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" /></marker>
-              <marker id="arrow-impact" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#d97706" /></marker>
-            </defs>
-            ${nodes.slice(0, -1).map((a, i) => {
-              const b = nodes[i + 1];
-              const isImpact = diag.assessment_status === 'diagnosed' && diag.root_cause && (diag.root_cause.concept_id === a.id || diag.downstreamAffected.includes(a.id)) && diag.downstreamAffected.includes(b.id);
-              return `<line x1="${a.x + 70}" y1="${a.y}" x2="${b.x - 74}" y2="${b.y}" stroke="${isImpact ? '#d97706' : '#cbd5e1'}" stroke-width="${isImpact ? '2.8' : '2'}" ${isImpact ? 'stroke-dasharray="6 4"' : ''} marker-end="url(#${isImpact ? 'arrow-impact' : 'arrow-normal'})" />`;
-            }).join('')}
-            ${nodes.map((n) => {
-              const meta = course.concepts.find((c) => c.id === n.id);
-              const m = diag.concept_mastery[n.id];
-              const st = getNodeStyle(n.id);
-              const isSel = state.selectedGraphNode === n.id;
-              return `
-                <g class="graph-node cursor-pointer" data-node="${n.id}" data-focus-key="node_${n.id}" tabindex="0" role="button" aria-label="${meta.code} ${meta.name}, ${st.label}">
-                  <rect x="${n.x - 68}" y="${n.y - 44}" width="136" height="88" rx="14" fill="${st.fill}" stroke="${st.stroke}" stroke-width="${isSel ? '3.5' : '2'}" />
-                  <text x="${n.x}" y="${n.y - 19}" text-anchor="middle" font-size="12" font-weight="700" fill="${st.text}">${st.symbol} ${n.id} (${m ? m.score : '-'})</text>
-                  <text x="${n.x}" y="${n.y + 3}" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">${meta.name}</text>
-                  <text x="${n.x}" y="${n.y + 25}" text-anchor="middle" font-size="12" font-weight="600" fill="${st.text}">${st.label}</text>
-                </g>
-              `;
-            }).join('')}
-          </svg>
-        </div>
-      `;
-    }
-
-    function renderSelectedNodeDetail(diag) {
-      const nodeId = state.selectedGraphNode || (diag.root_cause ? diag.root_cause.concept_id : 'C1');
-      const m = diag.concept_mastery[nodeId];
-      const activeCourse = COURSES.find((c) => c.id === state.selectedCourseId) || COURSES[0];
-      const meta = activeCourse.concepts.find((c) => c.id === nodeId);
-      if (!m || !meta) return '';
-      return `
-        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div class="text-sm font-bold text-slate-900">${meta.code}: ${meta.name}</div>
-            <div class="text-xs text-slate-600 mt-0.5">${meta.sub} • Status: <strong>${friendlyStatusText(m.status)}</strong></div>
-          </div>
-          <div class="flex items-center gap-2.5 shrink-0">
-            <div class="text-center px-3 py-1.5 rounded-lg bg-white border border-slate-200"><div class="text-xs text-slate-500">Langkah</div><div class="text-sm font-bold text-slate-900">${m.sp}</div></div>
-            <div class="text-center px-3 py-1.5 rounded-lg bg-white border border-slate-200"><div class="text-xs text-slate-500">Konsep</div><div class="text-sm font-bold text-slate-900">${m.sc}</div></div>
-            <div class="text-center px-3 py-1.5 rounded-lg bg-indigo-600 text-white"><div class="text-xs text-indigo-100">Skor</div><div class="text-sm font-bold">${m.score}</div></div>
-          </div>
         </div>
       `;
     }
